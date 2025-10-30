@@ -13,7 +13,6 @@ int mappings[][3] = {
     {KEY_J, KEY_DOWN, 0},
     {KEY_K, KEY_UP, 0},
     {KEY_L, KEY_RIGHT, 0},
-    {KEY_C, KEY_INSERT, 0},
     {KEY_BACKSPACE, KEY_DELETE, 0},
     {KEY_F, KEY_PAGEUP, 0},
     {KEY_1, KEY_LEFTALT, KEY_1},
