@@ -64,7 +64,7 @@ void *thread_capslock_just_released(void *arg)
 
 void create_keymap(map_t **map)
 {
-    for (long unsigned int i = 0; i < sizeof(mappings); ++i) {
+    for (size_t i = 0; i < sizeof(mappings) / sizeof(mappings[0]); ++i) {
         map_t *entry = calloc(1, sizeof *entry);
         if (!entry) {
             return;
@@ -96,36 +96,39 @@ void write_event(const struct input_event *event)
 #endif
 }
 
-void write_translated_event(map_t *keymap, struct input_event *input)
+void write_key_event(map_t *keymap, struct input_event *input, bool translate)
 {
-    
+    // Mapping chosen at press time for each held key, NULL if untranslated.
+    static map_t *active[KEY_CNT];
+
     int code = input->code;
-    map_t *keymap_entry = NULL;
 
-    HASH_FIND_INT(keymap, &code, keymap_entry);
-    if (keymap_entry) {
-        input->code = keymap_entry->value[0];
+    if (code >= KEY_CNT) {
+        write_event(input);
+        return;
+    }
 
-#ifdef DEBUG
-        if (input->type == EV_KEY)
-            printf("event out: type=%d  code=%d  value=%d\n", input->type, input->code, input->value);
-        if (keymap_entry->value[1]) {
-            input->code = keymap_entry->value[1];
-            printf("event out: type=%d  code=%d  value=%d\n", input->type, input->code, input->value);
-        }
-#else
-        if (fwrite(input, sizeof(struct input_event), 1, stdout) != 1)
-            exit(EXIT_FAILURE);
+    if (input->value == 1) {
+        active[code] = NULL;
+        if (translate)
+            HASH_FIND_INT(keymap, &code, active[code]);
+    }
 
-        if (keymap_entry->value[1]) {
-            input->code = keymap_entry->value[1];
-            if (fwrite(input, sizeof(struct input_event), 1, stdout) != 1)
-                exit(EXIT_FAILURE);
-        }
-#endif
-    } else {
-        if (fwrite(input, sizeof(struct input_event), 1, stdout) != 1)
-            exit(EXIT_FAILURE);
+    map_t *entry = active[code];
+    if (input->value == 0)
+        active[code] = NULL;
+
+    if (!entry) {
+        write_event(input);
+        return;
+    }
+
+    input->code = entry->value[0];
+    write_event(input);
+
+    if (entry->value[1]) {
+        input->code = entry->value[1];
+        write_event(input);
     }
 }
 
@@ -168,13 +171,9 @@ int main(int argc, char **argv)
                     pthread_create(&thread, NULL, thread_capslock_just_released, NULL);
                 }
 
-            } else if (capslock_pressed || capslock_just_released) {
-                write_translated_event(keymap, &input);
-                    capslock_just_released = 0;
-
-
             } else {
-                write_event(&input);
+                write_key_event(keymap, &input, capslock_pressed || capslock_just_released);
+                capslock_just_released = 0;
             }
 
         } else {
